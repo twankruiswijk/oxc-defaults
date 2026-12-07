@@ -6,6 +6,7 @@ export interface Preset {
   file: string;
   title: string;
   intro: string;
+  on?: readonly Preset[];
 }
 
 export type JsPlugin = string | { name: string; specifier: string };
@@ -50,14 +51,24 @@ export const BASE: Preset = {
   intro: '`base.json`, for every TypeScript project.',
 };
 
+const REACT: Preset = {
+  name: 'react',
+  file: 'react.json',
+  title: 'React rules',
+  intro:
+    '`react.json`, on top of `base.json` in React projects. It also turns on the `correctness`, `suspicious` and `perf` rules of the `react` and `jsx-a11y` plugins.',
+};
+
 export const PRESETS: readonly Preset[] = [
   BASE,
+  REACT,
   {
-    name: 'react',
-    file: 'react.json',
-    title: 'React rules',
+    name: 'testing-library',
+    on: [REACT],
+    file: 'testing-library.json',
+    title: 'Testing Library rules',
     intro:
-      '`react.json`, on top of `base.json` in React projects. It also turns on the `correctness`, `suspicious` and `perf` rules of the `react` and `jsx-a11y` plugins. The Testing Library rules come from `eslint-plugin-testing-library` and only run in `**/*.test.tsx` files.',
+      '`testing-library.json`, an opt-in layer on top of `base.json` and `react.json` for projects with React Testing Library tests. The rules come from `eslint-plugin-testing-library` and only run in `**/*.test.tsx` files.',
   },
   {
     name: 'tailwind',
@@ -105,16 +116,19 @@ export function layeredConfig(preset: Preset): LintConfig {
     return base;
   }
 
-  const layer = readPreset(preset);
+  let merged = base;
+  for (const layer of [...(preset.on ?? []), preset].map((next) => readPreset(next))) {
+    merged = {
+      plugins: [...new Set([...merged.plugins, ...layer.plugins])],
+      categories: layer.categories ?? merged.categories,
+      jsPlugins: uniquePlugins([...merged.jsPlugins, ...layer.jsPlugins]),
+      settings: { ...merged.settings, ...layer.settings },
+      rules: new Map([...merged.rules, ...layer.rules]),
+      overrides: [...merged.overrides, ...layer.overrides],
+    };
+  }
 
-  return {
-    plugins: [...new Set([...base.plugins, ...layer.plugins])],
-    categories: layer.categories ?? base.categories,
-    jsPlugins: uniquePlugins([...base.jsPlugins, ...layer.jsPlugins]),
-    settings: { ...base.settings, ...layer.settings },
-    rules: new Map([...base.rules, ...layer.rules]),
-    overrides: [...base.overrides, ...layer.overrides],
-  };
+  return merged;
 }
 
 export function readRuleDocs(): RuleDoc[] {
@@ -144,12 +158,16 @@ function overrideRuleDocs(config: LintConfig, preset: Preset, seen: Map<string, 
 
   for (const override of config.overrides) {
     if (!isOverrideShape(override)) {
-      throw new Error(`${preset.file} has an override without "files"`);
+      throw new Error(`${preset.file} has an override that needs "files" as a list of globs and "rules", if set, as an object`);
     }
 
     for (const [rule, setting] of Object.entries(override.rules ?? {})) {
-      if (seen.has(rule)) {
+      const earlier = seen.get(rule);
+      if (earlier === preset) {
         continue;
+      }
+      if (earlier !== undefined) {
+        throw new Error(`${rule} is set in both ${earlier.file} and ${preset.file}`);
       }
 
       seen.set(rule, preset);

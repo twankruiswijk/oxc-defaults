@@ -1,4 +1,4 @@
 {
-  "extends": ["./oxc/base.json", "./oxc/react.json"],
+  "extends": ["./oxc/base.json", "./oxc/react.json", "./oxc/testing-library.json"],
   "rules": {}
 }

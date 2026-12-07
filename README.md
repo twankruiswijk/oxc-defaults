@@ -7,7 +7,8 @@ Shared oxlint and oxfmt settings for TypeScript projects, with a bad and a good 
 | Preset | For | Adds |
 | --- | --- | --- |
 | `base.json` | Every TypeScript project | The base rules, oxlint's `correctness`, `suspicious` and `perf` categories, the `paragraphs/*` whitespace plugin and the `comments/adr-only` plugin |
-| `react.json` | React projects, on top of `base.json` | Hooks, list keys, JSX style and accessibility rules, plus the categories above for the `react` and `jsx-a11y` plugins, and React Testing Library rules for `*.test.tsx` files |
+| `react.json` | React projects, on top of `base.json` | Hooks, list keys, JSX style and accessibility rules, plus the categories above for the `react` and `jsx-a11y` plugins |
+| `testing-library.json` | Opt-in, on top of `base.json` and `react.json` | React Testing Library rules from `eslint-plugin-testing-library`, in `*.test.tsx` files only |
 | `tailwind.json` | Tailwind CSS v4 projects, on top of `base.json` | Class rules from `oxlint-tailwindcss` that read your theme: unknown, conflicting, deprecated and hardcoded-color classes, and one canonical way to write each class |
 | `strict.json` | Opt-in, on top of `base.json` | Named exports only, no barrel files, kebab-case file names |
 
@@ -31,6 +32,7 @@ node /tmp/oxc-init.ts --version $V --react --tailwind src/styles.css
 | --- | --- |
 | `--version <tag>` | The release to download. Required. |
 | `--react` | Adds `react.json`. |
+| `--testing-library` | Adds `testing-library.json`. Needs `--react`. |
 | `--tailwind <stylesheet>` | Adds `tailwind.json`, sets `settings.tailwindcss.entryPoint` to the stylesheet with `@import "tailwindcss"`, and turns on oxfmt's class sorting for it. |
 | `--strict` | Adds `strict.json`. |
 | `--recipe <name>` | Writes a project choice into your own `.oxlintrc.json`. Repeat it for several. |
@@ -90,7 +92,9 @@ and extend both, base first:
 }
 ```
 
-`react.json` loads `eslint-plugin-testing-library` through oxlint's `jsPlugins`, so install it next to oxlint, pinned to an exact version like oxlint itself:
+### React Testing Library
+
+For React Testing Library tests, download `testing-library.json` the same way and add `"./oxc/testing-library.json"` to `extends` after `react.json`. It is a separate layer because it loads `eslint-plugin-testing-library` through oxlint's `jsPlugins`, and a project that extends it must have the plugin installed or every lint run fails. Install it next to oxlint, pinned to an exact version like oxlint itself:
 
 ```sh
 pnpm add -D -E eslint-plugin-testing-library
@@ -139,7 +143,7 @@ To upgrade, change `V` and run the downloads again.
 - Paths inside a preset resolve from the preset's own folder. `jsPlugins` in `base.json` says `./plugins/paragraphs.ts`, so with `base.json` in `oxc/` the plugin lives in `oxc/plugins/`. The fixtures prove this.
 - A preset's `plugins` adds to the plugins of the presets before it; the fixtures prove `react.json` keeps base's `typescript` rules and `paragraphs/*` plugin. `react.json` still lists the full set, so it stays correct if oxlint ever switches to replacing. In your own `.oxlintrc.json`, leave `plugins` out unless you need another plugin, and then list them all: at the root, `plugins` replaces oxlint's default plugin list.
 - In `*.test.*` and `*.spec.*` files (`.ts` and `.tsx`), `max-lines-per-function` and `max-lines` are off, because a `describe` block and a test file are often longer than these limits.
-- `react.json` adds the rules of `eslint-plugin-testing-library`'s `flat/react` config, listed one by one because oxlint cannot extend an ESLint flat config. They are all errors, including `no-debugging-utils`, which the plugin sets to `warn`. The plugin is registered as `{ "name": "testing-library", "specifier": "eslint-plugin-testing-library" }`, so the rules are called `testing-library/*` whatever the package is named, and it resolves from your project's `node_modules`.
+- `testing-library.json` adds the rules of `eslint-plugin-testing-library`'s `flat/react` config, listed one by one because oxlint cannot extend an ESLint flat config. They are all errors, including `no-debugging-utils`, which the plugin sets to `warn`. The plugin is registered as `{ "name": "testing-library", "specifier": "eslint-plugin-testing-library" }`, so the rules are called `testing-library/*` whatever the package is named, and it resolves from your project's `node_modules`.
 - The Testing Library rules only run in `**/*.test.tsx`, through an `overrides` entry. The plugin recognises Testing Library by name: any function called `render`, any `getBy*` or `findBy*` call and any `screen` object counts. In app code that flags functions that merely share those names, and Storybook stories query and click through `canvas` and `userEvent` from `storybook/test` in ways these rules read as mistakes. `.test.ts` and `.spec.tsx` files are not covered; add the rules to your own `overrides` if your component tests use those names.
 - `testing-library/no-manual-cleanup` is off, although the plugin's React config turns it on. It assumes Testing Library unmounts after each test by itself, which only happens when the test runner exposes `afterEach` as a global, as Vitest does with `globals: true`. Setups that run Vitest without globals call `cleanup()` in a setup file, and some tests need to unmount before they reset other state.
 - The `paragraphs/*` rules come from `plugins/paragraphs.ts`, an oxlint JS plugin. oxlint has no built-in rule for blank lines between statements, and oxfmt keeps the blank lines you write but never adds one. The plugin runs on Node 22.18 or newer, since it is TypeScript. JS plugins are still alpha in oxlint, so pin the oxlint version. `oxlint --fix` adds every missing blank line these rules report.
@@ -157,19 +161,19 @@ To upgrade, change `V` and run the downloads again.
 
 ## Changing a rule
 
-1. Change the rule in the preset it belongs to: `base.json`, `react.json`, `tailwind.json` or `strict.json`. A rule is set in one preset only. A rule that only applies to some files goes in an `overrides` entry of that preset, like the Testing Library rules in `react.json`.
+1. Change the rule in the preset it belongs to: `base.json`, `react.json`, `testing-library.json`, `tailwind.json` or `strict.json`. A rule is set in one preset only. A rule that only applies to some files goes in an `overrides` entry of that preset, like the Testing Library rules in `testing-library.json`.
 2. Add or update its folder `rules/<plugin>/<rule>/`. `rule.json` holds the group, summary and why. `bad.ts` and `good.ts` hold the examples (`bad.tsx` and `good.tsx` for React rules, `bad.test.tsx` and `good.test.tsx` for Testing Library rules, so the override applies to them); use `bad/` and `good/` folders when an example needs several files.
 3. Run `pnpm readme` to regenerate the rule list below, then `pnpm check` and `pnpm fixtures`.
 
 To switch off a rule that a category turns on, set it to `"off"` and give it a `rule.json` with the group `Turned off` and the reason; it needs no examples.
 
-`pnpm check` lints each example with the preset that sets its rule, on top of `base.json`. It fails when a bad example is not flagged, a good example is flagged by any rule, a rule has no folder, or this README is out of date. Examples may call functions they never declare, to stay short; the check ignores `no-unsafe-*` reports about such undeclared values, since those come from the missing declaration, not from `any`. A rule can set `"checkOptions"` in `rule.json` to lower its limits during the check only, so a short example can still prove the rule fires. The size limits use this.
+`pnpm check` lints each example with the preset that sets its rule, on top of `base.json` (and `react.json` for `testing-library.json`). It fails when a bad example is not flagged, a good example is flagged by any rule, a rule has no folder, or this README is out of date. Examples may call functions they never declare, to stay short; the check ignores `no-unsafe-*` reports about such undeclared values, since those come from the missing declaration, not from `any`. A rule can set `"checkOptions"` in `rule.json` to lower its limits during the check only, so a short example can still prove the rule fires. The size limits use this.
 
 A rule set in an `overrides` entry is checked under the same `files` glob, so its examples prove the glob matches them.
 
 Every example folder gets a `styles.css` with `@import "tailwindcss"` and one theme color, `--color-brand`, so Tailwind examples can use `bg-brand` and `text-brand`.
 
-`pnpm fixtures` copies the presets into `oxc/` inside each project in `fixtures/`, the way the recipes above do, lints it and compares the result with its `expected.json`. `fixtures/ts-app` extends `base.json`; `fixtures/react-app` extends `base.json` and `react.json`, and has the same Testing Library mistake in a `.test.tsx` file and in a `.stories.tsx` file to prove only the test is flagged; `fixtures/tailwind-app` adds `tailwind.json` with its entry point.
+`pnpm fixtures` copies the presets into `oxc/` inside each project in `fixtures/`, the way the recipes above do, lints it and compares the result with its `expected.json`. `fixtures/ts-app` extends `base.json`; `fixtures/react-app` extends `base.json`, `react.json` and `testing-library.json`, and has the same Testing Library mistake in a `.test.tsx` file and in a `.stories.tsx` file to prove only the test is flagged; `fixtures/tailwind-app` adds `tailwind.json` with its entry point.
 
 `pnpm init:check` runs the init script from this checkout in an empty project, once with no flags and once with every flag and recipe, and checks that oxlint loads the result and that each recipe rule fires. CI runs all three scripts on every push and pull request.
 
@@ -1527,7 +1531,7 @@ Off, although the `suspicious` category turns it on.
 
 ## React rules
 
-Set in `react.json`, on top of `base.json` in React projects. It also turns on the `correctness`, `suspicious` and `perf` rules of the `react` and `jsx-a11y` plugins. The Testing Library rules come from `eslint-plugin-testing-library` and only run in `**/*.test.tsx` files.
+Set in `react.json`, on top of `base.json` in React projects. It also turns on the `correctness`, `suspicious` and `perf` rules of the `react` and `jsx-a11y` plugins.
 
 ### Hooks
 
@@ -2200,11 +2204,9 @@ Off, although the `suspicious` category turns it on.
 
 **Why:** It checks the same hook calls as `react/rules-of-hooks`, so every mistake would be reported twice.
 
-#### `testing-library/no-manual-cleanup`
+## Testing Library rules
 
-Off, although the plugin's `flat/react` config turns it on.
-
-**Why:** It assumes Testing Library cleans up after each test by itself, which is only true when the test runner exposes `afterEach` as a global (Vitest with `globals: true`). Setups that run Vitest without globals call `cleanup()` themselves, and some tests call it to unmount before they reset other state, such as mocks or a store.
+Set in `testing-library.json`, an opt-in layer on top of `base.json` and `react.json` for projects with React Testing Library tests. The rules come from `eslint-plugin-testing-library` and only run in `**/*.test.tsx` files.
 
 ### Testing Library
 
@@ -2956,6 +2958,14 @@ test('unmounts cleanly', () => {
   unmount();
 });
 ```
+
+### Turned off
+
+#### `testing-library/no-manual-cleanup`
+
+Off, although the plugin's `flat/react` config turns it on.
+
+**Why:** It assumes Testing Library cleans up after each test by itself, which is only true when the test runner exposes `afterEach` as a global (Vitest with `globals: true`). Setups that run Vitest without globals call `cleanup()` themselves, and some tests call it to unmount before they reset other state, such as mocks or a store.
 
 ## Tailwind rules
 
