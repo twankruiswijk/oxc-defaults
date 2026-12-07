@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "No `screen.debug()`, `prettyDOM` or `logRoles` left in a test.",
+  "why": "They print the whole DOM on every run and bury real failures in the output. The plugin's React config sets this to `warn`; it is `error` here because we lint with `--deny-warnings` anyway."
+}

@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "Queries go through `screen`, not through the result of `render`.",
+  "why": "`screen` always queries the whole document, so tests read the same everywhere and nobody has to keep the destructured queries in sync with what `render` returns."
+}

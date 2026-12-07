@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "No `act` around `render`, `fireEvent`, `userEvent` or `waitFor`.",
+  "why": "Testing Library already wraps those in `act`. A second wrapper does nothing but hide the `act` warnings that point at a real missing wait."
+}

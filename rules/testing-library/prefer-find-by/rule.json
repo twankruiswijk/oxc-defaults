@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "`findBy*` instead of `waitFor` around a `getBy*` query.",
+  "why": "`findBy*` is the same wait in one call, and its error message names the query that never matched."
+}

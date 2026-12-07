@@ -18,6 +18,7 @@ const OXLINT = join(REPO_ROOT, 'node_modules', '.bin', 'oxlint');
 const TSCONFIG = { compilerOptions: { strict: true, module: 'ESNext', moduleResolution: 'bundler', jsx: 'react-jsx', noEmit: true } };
 const DIAGNOSTIC_RULE = /\[(?:Error|Warning)\/([\w-]+)\(([\w-]+)\)\]/g;
 const RECIPE_CODE = 'export const Save = () => <button type="button" className="w-[13px] text-red-500">Save</button>;\n';
+const TEST_CODE = 'declare const screen: { debug(): void };\n\nexport function debugsTheScreen(): void {\n  screen.debug();\n}\n';
 const SETUPS: readonly Setup[] = [
   {
     name: 'typescript',
@@ -30,6 +31,7 @@ const SETUPS: readonly Setup[] = [
     name: 'everything',
     args: [
       '--react',
+      '--testing-library',
       '--strict',
       '--tailwind',
       'src/styles.css',
@@ -44,7 +46,13 @@ const SETUPS: readonly Setup[] = [
     ],
     file: 'src/badge.tsx',
     code: 'export const Badge = ({ label }: { label: string }) => <span className="rounded px-2 text-sm">{label}</span>;\n',
-    flagged: ['react/forbid-elements', 'react/jsx-no-literals', 'tailwindcss/no-arbitrary-value', 'tailwindcss/no-default-palette'],
+    flagged: [
+      'react/forbid-elements',
+      'react/jsx-no-literals',
+      'tailwindcss/no-arbitrary-value',
+      'tailwindcss/no-default-palette',
+      'testing-library/no-debugging-utils',
+    ],
   },
 ];
 
@@ -80,7 +88,11 @@ function setupProblems(setup: Setup): string[] {
   }
 
   writeFileSync(join(folder, 'src', 'recipes.tsx'), RECIPE_CODE);
-  const recipes = spawnSync(OXLINT, ['--type-aware', '-f', 'unix', 'src/recipes.tsx'], { cwd: folder, encoding: 'utf8' });
+  writeFileSync(join(folder, 'src', 'recipes.test.tsx'), TEST_CODE);
+  const recipes = spawnSync(OXLINT, ['--type-aware', '-f', 'unix', 'src/recipes.tsx', 'src/recipes.test.tsx'], {
+    cwd: folder,
+    encoding: 'utf8',
+  });
   const reported = new Set(Array.from(recipes.stdout.matchAll(DIAGNOSTIC_RULE), ([, plugin = '', name]) => `${plugin}/${name}`));
 
   return setup.flagged.filter((rule) => !reported.has(rule)).map((rule) => `${setup.name}: a recipe should turn on ${rule}`);

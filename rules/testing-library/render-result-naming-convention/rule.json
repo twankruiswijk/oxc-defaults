@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "The result of `render` is destructured, or named `view` or `utils`.",
+  "why": "Names such as `wrapper` or `component` come from Enzyme and suggest a component instance that Testing Library does not give you."
+}

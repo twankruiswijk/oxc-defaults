@@ -8,6 +8,7 @@ Shared oxlint and oxfmt settings for TypeScript projects, with a bad and a good 
 | --- | --- | --- |
 | `base.json` | Every TypeScript project | The base rules, oxlint's `correctness`, `suspicious` and `perf` categories, the `paragraphs/*` whitespace plugin and the `comments/adr-only` plugin |
 | `react.json` | React projects, on top of `base.json` | Hooks, list keys, JSX style and accessibility rules, plus the categories above for the `react` and `jsx-a11y` plugins |
+| `testing-library.json` | Opt-in, on top of `base.json` and `react.json` | React Testing Library rules from `eslint-plugin-testing-library`, in `*.test.tsx` files only |
 | `tailwind.json` | Tailwind CSS v4 projects, on top of `base.json` | Class rules from `oxlint-tailwindcss` that read your theme: unknown, conflicting, deprecated and hardcoded-color classes, and one canonical way to write each class |
 | `strict.json` | Opt-in, on top of `base.json` | Named exports only, no barrel files, kebab-case file names |
 
@@ -31,6 +32,7 @@ node /tmp/oxc-init.ts --version $V --react --tailwind src/styles.css
 | --- | --- |
 | `--version <tag>` | The release to download. Required. |
 | `--react` | Adds `react.json`. |
+| `--testing-library` | Adds `testing-library.json`. Needs `--react`. |
 | `--tailwind <stylesheet>` | Adds `tailwind.json`, sets `settings.tailwindcss.entryPoint` to the stylesheet with `@import "tailwindcss"`, and turns on oxfmt's class sorting for it. |
 | `--strict` | Adds `strict.json`. |
 | `--recipe <name>` | Writes a project choice into your own `.oxlintrc.json`. Repeat it for several. |
@@ -90,6 +92,16 @@ and extend both, base first:
 }
 ```
 
+### React Testing Library
+
+For React Testing Library tests, download `testing-library.json` the same way and add `"./oxc/testing-library.json"` to `extends` after `react.json`. It is a separate layer because it loads `eslint-plugin-testing-library` through oxlint's `jsPlugins`, and a project that extends it must have the plugin installed or every lint run fails. Install it next to oxlint, pinned to an exact version like oxlint itself:
+
+```sh
+pnpm add -D -E eslint-plugin-testing-library
+```
+
+The plugin has `eslint` as a peer dependency, so the package manager installs ESLint too and the lockfile grows by several hundred lines. ESLint is never run; oxlint only loads the plugin's rules, but the plugin needs ESLint installed to load. pnpm and npm install peers by themselves; with Yarn, or with `auto-install-peers=false`, add `eslint` to the command. The plugin's `@typescript-eslint/utils` dependency asks for TypeScript below 6.1, so on TypeScript 7 your package manager may warn about the peer range; the rules run fine on TypeScript 7 in this repo's checks.
+
 For the strict layer, download `strict.json` the same way and add `"./oxc/strict.json"` to `extends`.
 
 ### Tailwind app
@@ -131,6 +143,9 @@ To upgrade, change `V` and run the downloads again.
 - Paths inside a preset resolve from the preset's own folder. `jsPlugins` in `base.json` says `./plugins/paragraphs.ts`, so with `base.json` in `oxc/` the plugin lives in `oxc/plugins/`. The fixtures prove this.
 - A preset's `plugins` adds to the plugins of the presets before it; the fixtures prove `react.json` keeps base's `typescript` rules and `paragraphs/*` plugin. `react.json` still lists the full set, so it stays correct if oxlint ever switches to replacing. In your own `.oxlintrc.json`, leave `plugins` out unless you need another plugin, and then list them all: at the root, `plugins` replaces oxlint's default plugin list.
 - In `*.test.*` and `*.spec.*` files (`.ts` and `.tsx`), `max-lines-per-function` and `max-lines` are off, because a `describe` block and a test file are often longer than these limits.
+- `testing-library.json` adds the rules of `eslint-plugin-testing-library`'s `flat/react` config, listed one by one because oxlint cannot extend an ESLint flat config. They are all errors, including `no-debugging-utils`, which the plugin sets to `warn`. The plugin is registered as `{ "name": "testing-library", "specifier": "eslint-plugin-testing-library" }`, so the rules are called `testing-library/*` whatever the package is named, and it resolves from your project's `node_modules`.
+- The Testing Library rules only run in `**/*.test.tsx`, through an `overrides` entry. The plugin recognises Testing Library by name: any function called `render`, any `getBy*` or `findBy*` call and any `screen` object counts. In app code that flags functions that merely share those names, and Storybook stories query and click through `canvas` and `userEvent` from `storybook/test` in ways these rules read as mistakes. `.test.ts` and `.spec.tsx` files are not covered; add the rules to your own `overrides` if your component tests use those names.
+- `testing-library/no-manual-cleanup` is off, although the plugin's React config turns it on. It assumes Testing Library unmounts after each test by itself, which only happens when the test runner exposes `afterEach` as a global, as Vitest does with `globals: true`. Setups that run Vitest without globals call `cleanup()` in a setup file, and some tests need to unmount before they reset other state.
 - The `paragraphs/*` rules come from `plugins/paragraphs.ts`, an oxlint JS plugin. oxlint has no built-in rule for blank lines between statements, and oxfmt keeps the blank lines you write but never adds one. The plugin runs on Node 22.18 or newer, since it is TypeScript. JS plugins are still alpha in oxlint, so pin the oxlint version. `oxlint --fix` adds every missing blank line these rules report.
 - `comments/adr-only` comes from `plugins/comments.ts`, the same kind of JS plugin. oxlint's own comment rules can ban inline or TODO comments, but none can allow only comments that match a pattern.
 - The plugins only import types from `@oxlint/plugins`. If your `tsconfig.json` type-checks `oxc/plugins/`, add `@oxlint/plugins` as a dev dependency or exclude the folder.
@@ -146,17 +161,19 @@ To upgrade, change `V` and run the downloads again.
 
 ## Changing a rule
 
-1. Change the rule in the preset it belongs to: `base.json`, `react.json`, `tailwind.json` or `strict.json`. A rule is set in one preset only.
-2. Add or update its folder `rules/<plugin>/<rule>/`. `rule.json` holds the group, summary and why. `bad.ts` and `good.ts` hold the examples (`bad.tsx` and `good.tsx` for React rules); use `bad/` and `good/` folders when an example needs several files.
+1. Change the rule in the preset it belongs to: `base.json`, `react.json`, `testing-library.json`, `tailwind.json` or `strict.json`. A rule is set in one preset only. A rule that only applies to some files goes in an `overrides` entry of that preset, like the Testing Library rules in `testing-library.json`.
+2. Add or update its folder `rules/<plugin>/<rule>/`. `rule.json` holds the group, summary and why. `bad.ts` and `good.ts` hold the examples (`bad.tsx` and `good.tsx` for React rules, `bad.test.tsx` and `good.test.tsx` for Testing Library rules, so the override applies to them); use `bad/` and `good/` folders when an example needs several files.
 3. Run `pnpm readme` to regenerate the rule list below, then `pnpm check` and `pnpm fixtures`.
 
 To switch off a rule that a category turns on, set it to `"off"` and give it a `rule.json` with the group `Turned off` and the reason; it needs no examples.
 
-`pnpm check` lints each example with the preset that sets its rule, on top of `base.json`. It fails when a bad example is not flagged, a good example is flagged by any rule, a rule has no folder, or this README is out of date. Examples may call functions they never declare, to stay short; the check ignores `no-unsafe-*` reports about such undeclared values, since those come from the missing declaration, not from `any`. A rule can set `"checkOptions"` in `rule.json` to lower its limits during the check only, so a short example can still prove the rule fires. The size limits use this.
+`pnpm check` lints each example with the preset that sets its rule, on top of `base.json` (and `react.json` for `testing-library.json`). It fails when a bad example is not flagged, a good example is flagged by any rule, a rule has no folder, or this README is out of date. Examples may call functions they never declare, to stay short; the check ignores `no-unsafe-*` reports about such undeclared values, since those come from the missing declaration, not from `any`. A rule can set `"checkOptions"` in `rule.json` to lower its limits during the check only, so a short example can still prove the rule fires. The size limits use this.
+
+A rule set in an `overrides` entry is checked under the same `files` glob, so its examples prove the glob matches them.
 
 Every example folder gets a `styles.css` with `@import "tailwindcss"` and one theme color, `--color-brand`, so Tailwind examples can use `bg-brand` and `text-brand`.
 
-`pnpm fixtures` copies the presets into `oxc/` inside each project in `fixtures/`, the way the recipes above do, lints it and compares the result with its `expected.json`. `fixtures/ts-app` extends `base.json`; `fixtures/react-app` extends `base.json` and `react.json`; `fixtures/tailwind-app` adds `tailwind.json` with its entry point.
+`pnpm fixtures` copies the presets into `oxc/` inside each project in `fixtures/`, the way the recipes above do, lints it and compares the result with its `expected.json`. `fixtures/ts-app` extends `base.json`; `fixtures/react-app` extends `base.json`, `react.json` and `testing-library.json`, and has the same Testing Library mistake in a `.test.tsx` file and in a `.stories.tsx` file to prove only the test is flagged; `fixtures/tailwind-app` adds `tailwind.json` with its entry point.
 
 `pnpm init:check` runs the init script from this checkout in an empty project, once with no flags and once with every flag and recipe, and checks that oxlint loads the result and that each recipe rule fires. CI runs all three scripts on every push and pull request.
 
@@ -2186,6 +2203,769 @@ Off, although the `suspicious` category turns it on.
 Off, although the `suspicious` category turns it on.
 
 **Why:** It checks the same hook calls as `react/rules-of-hooks`, so every mistake would be reported twice.
+
+## Testing Library rules
+
+Set in `testing-library.json`, an opt-in layer on top of `base.json` and `react.json` for projects with React Testing Library tests. The rules come from `eslint-plugin-testing-library` and only run in `**/*.test.tsx` files.
+
+### Testing Library
+
+#### `testing-library/await-async-events`
+
+Every `userEvent` call is awaited.
+
+**Why:** `userEvent` methods return promises in v14. Without `await` the test moves on before the click or the typing has happened, and asserts on the old screen.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('saves the order', () => {
+  render(<OrderForm />);
+  userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(screen.getByText('Saved')).toBeInTheDocument();
+});
+```
+
+Good:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('saves the order', async () => {
+  render(<OrderForm />);
+  await userEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(screen.getByText('Saved')).toBeInTheDocument();
+});
+```
+
+#### `testing-library/await-async-queries`
+
+Every `findBy*` and `findAllBy*` query is awaited.
+
+**Why:** `findBy*` returns a promise. Without `await` the assertion runs on the promise, which always exists, so the test passes whether the element shows up or not.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the saved order', () => {
+  render(<OrderForm />);
+  expect(screen.findByText('Saved')).toBeTruthy();
+});
+```
+
+Good:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the saved order', async () => {
+  render(<OrderForm />);
+  expect(await screen.findByText('Saved')).toBeInTheDocument();
+});
+```
+
+#### `testing-library/await-async-utils`
+
+Every `waitFor` and `waitForElementToBeRemoved` call is awaited.
+
+**Why:** Without `await` the test ends before the wait does, so a failing assertion inside it is never reported, or is reported against the next test.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render, screen, waitFor } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the saved order', () => {
+  render(<OrderForm />);
+  waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+});
+```
+
+Good:
+
+```tsx
+import { render, screen, waitFor } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the saved order', async () => {
+  render(<OrderForm />);
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+});
+```
+
+#### `testing-library/no-await-sync-events`
+
+`fireEvent` calls are not awaited.
+
+**Why:** `fireEvent` is synchronous. An `await` in front of it suggests the test waits for something, while it waits for nothing; use `await screen.findBy*` or `waitFor` for what comes after.
+
+Only in `**/*.test.tsx`.
+
+Options: `eventModules: ['fire-event']`, as in the plugin's React config. `userEvent` is async and is covered by `await-async-events`.
+
+Bad:
+
+```tsx
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('saves the order', async () => {
+  render(<OrderForm />);
+  await fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(screen.getByText('Saved')).toBeInTheDocument();
+});
+```
+
+Good:
+
+```tsx
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('saves the order', () => {
+  render(<OrderForm />);
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(screen.getByText('Saved')).toBeInTheDocument();
+});
+```
+
+#### `testing-library/no-await-sync-queries`
+
+`getBy*` and `queryBy*` queries are not awaited.
+
+**Why:** They return right away. An `await` in front of one hides that the element must already be there; when it may still appear, use `findBy*`.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the order', async () => {
+  render(<OrderForm />);
+  expect(await screen.getByText('Order 1')).toBeInTheDocument();
+});
+```
+
+Good:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the order', () => {
+  render(<OrderForm />);
+  expect(screen.getByText('Order 1')).toBeInTheDocument();
+});
+```
+
+#### `testing-library/no-container`
+
+No DOM queries on the `container` that `render` returns.
+
+**Why:** `container.querySelector` finds elements by markup and class names, which change with every refactor and say nothing about what a user sees. `screen` queries find them by role, label and text.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('has a save button', () => {
+  const { container } = render(<OrderForm />);
+  expect(container.querySelector('button.save')).toBeTruthy();
+});
+```
+
+Good:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('has a save button', () => {
+  render(<OrderForm />);
+  expect(screen.getByRole('button', { name: 'Save' })).toBeInTheDocument();
+});
+```
+
+#### `testing-library/no-debugging-utils`
+
+No `screen.debug()`, `prettyDOM` or `logRoles` left in a test.
+
+**Why:** They print the whole DOM on every run and bury real failures in the output. The plugin's React config sets this to `warn`; it is `error` here because we lint with `--deny-warnings` anyway.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the order', () => {
+  render(<OrderForm />);
+  screen.debug();
+  expect(screen.getByText('Order 1')).toBeInTheDocument();
+});
+```
+
+Good:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the order', () => {
+  render(<OrderForm />);
+  expect(screen.getByText('Order 1')).toBeInTheDocument();
+});
+```
+
+#### `testing-library/no-dom-import`
+
+Tests import from `@testing-library/react`, never from `@testing-library/dom`.
+
+**Why:** The React package re-exports everything from the DOM package and wraps events and waits in `act`. Importing from the DOM package skips that wrapping and gives `act` warnings and flaky state updates.
+
+Only in `**/*.test.tsx`.
+
+Options: `'react'`, so the message names `@testing-library/react` as the package to use.
+
+Bad:
+
+```tsx
+import { screen } from '@testing-library/dom';
+import { render } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the order', () => {
+  render(<OrderForm />);
+  expect(screen.getByText('Order 1')).toBeInTheDocument();
+});
+```
+
+Good:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the order', () => {
+  render(<OrderForm />);
+  expect(screen.getByText('Order 1')).toBeInTheDocument();
+});
+```
+
+#### `testing-library/no-global-regexp-flag-in-query`
+
+Regular expressions passed to a query have no `g` flag.
+
+**Why:** A `g` regex remembers where its last match ended, so the same query matches on the first call and misses on the next.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the order', () => {
+  render(<OrderForm />);
+  expect(screen.getByText(/order 1/gi)).toBeInTheDocument();
+});
+```
+
+Good:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the order', () => {
+  render(<OrderForm />);
+  expect(screen.getByText(/order 1/i)).toBeInTheDocument();
+});
+```
+
+#### `testing-library/no-node-access`
+
+No DOM traversal such as `.firstChild`, `.parentElement` or `.children` on queried elements.
+
+**Why:** Walking the tree ties the test to the markup. `within` and role queries find the same elements the way a user would, and keep working when a wrapper `div` is added.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('lists the first order', () => {
+  render(<OrderForm />);
+  expect(screen.getByRole('list').firstChild).toHaveTextContent('Order 1');
+});
+```
+
+Good:
+
+```tsx
+import { render, screen, within } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('lists the first order', () => {
+  render(<OrderForm />);
+  const [first] = within(screen.getByRole('list')).getAllByRole('listitem');
+  expect(first).toHaveTextContent('Order 1');
+});
+```
+
+#### `testing-library/no-promise-in-fire-event`
+
+`fireEvent` gets an element, never a promise such as an unawaited `findBy*`.
+
+**Why:** `fireEvent` does not wait for a promise. It throws, or fires on nothing, while the element is still loading.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('saves the order', () => {
+  render(<OrderForm />);
+  fireEvent.click(screen.findByRole('button', { name: 'Save' }));
+  expect(screen.getByText('Saved')).toBeInTheDocument();
+});
+```
+
+Good:
+
+```tsx
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('saves the order', async () => {
+  render(<OrderForm />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Save' }));
+  expect(screen.getByText('Saved')).toBeInTheDocument();
+});
+```
+
+#### `testing-library/no-render-in-lifecycle`
+
+No `render` in `beforeEach`, `beforeAll` or other setup hooks.
+
+**Why:** A render in a hook hides what each test starts from and makes it hard to render with other props in one test. Render in the test itself, or call a named setup function from it.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { beforeEach, expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+beforeEach(() => {
+  render(<OrderForm />);
+});
+
+test('shows the order', () => {
+  expect(screen.getByText('Order 1')).toBeInTheDocument();
+});
+```
+
+Good:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the order', () => {
+  render(<OrderForm />);
+  expect(screen.getByText('Order 1')).toBeInTheDocument();
+});
+```
+
+#### `testing-library/no-unnecessary-act`
+
+No `act` around `render`, `fireEvent`, `userEvent` or `waitFor`.
+
+**Why:** Testing Library already wraps those in `act`. A second wrapper does nothing but hide the `act` warnings that point at a real missing wait.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { act, fireEvent, render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('saves the order', () => {
+  render(<OrderForm />);
+  act(() => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  });
+  expect(screen.getByText('Saved')).toBeInTheDocument();
+});
+```
+
+Good:
+
+```tsx
+import { fireEvent, render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('saves the order', () => {
+  render(<OrderForm />);
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  expect(screen.getByText('Saved')).toBeInTheDocument();
+});
+```
+
+#### `testing-library/no-wait-for-multiple-assertions`
+
+A `waitFor` callback asserts on each value once.
+
+**Why:** `waitFor` retries the whole callback until it stops throwing, so a second assertion on the same value only adds to the time a failure takes to report. Wait for one, then assert the rest after the wait. The rule flags repeated `expect` calls on the same value only.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render, screen, waitFor } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('saves the order', async () => {
+  render(<OrderForm />);
+  await waitFor(() => {
+    expect(screen.getByRole('status')).toHaveTextContent('Saved');
+    expect(screen.getByRole('status')).toBeVisible();
+  });
+});
+```
+
+Good:
+
+```tsx
+import { render, screen, waitFor } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('saves the order', async () => {
+  render(<OrderForm />);
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+  expect(screen.getByRole('status')).toBeVisible();
+});
+```
+
+#### `testing-library/no-wait-for-side-effects`
+
+A `waitFor` callback has no side effects such as `fireEvent` or `render`.
+
+**Why:** `waitFor` may run the callback many times, so a click inside it can fire many times. Do the action first, then wait for its result.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('saves the order', async () => {
+  render(<OrderForm />);
+  await waitFor(() => {
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByText('Saved')).toBeInTheDocument();
+  });
+});
+```
+
+Good:
+
+```tsx
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('saves the order', async () => {
+  render(<OrderForm />);
+  fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('Saved'));
+});
+```
+
+#### `testing-library/no-wait-for-snapshot`
+
+No snapshot assertions inside `waitFor`.
+
+**Why:** A snapshot that does not match yet is written as a new snapshot or fails at once, so retrying it in `waitFor` never waits for the right state. Wait for the state first, then take the snapshot.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render, waitFor } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('renders the saved form', async () => {
+  const { asFragment } = render(<OrderForm />);
+  await waitFor(() => expect(asFragment()).toMatchSnapshot());
+});
+```
+
+Good:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('renders the saved form', async () => {
+  const { asFragment } = render(<OrderForm />);
+  await screen.findByText('Saved');
+  expect(asFragment()).toMatchSnapshot();
+});
+```
+
+#### `testing-library/prefer-find-by`
+
+`findBy*` instead of `waitFor` around a `getBy*` query.
+
+**Why:** `findBy*` is the same wait in one call, and its error message names the query that never matched.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render, screen, waitFor } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the saved order', async () => {
+  render(<OrderForm />);
+  const message = await waitFor(() => screen.getByText('Saved'));
+  expect(message).toBeInTheDocument();
+});
+```
+
+Good:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the saved order', async () => {
+  render(<OrderForm />);
+  const message = await screen.findByText('Saved');
+  expect(message).toBeInTheDocument();
+});
+```
+
+#### `testing-library/prefer-presence-queries`
+
+`getBy*` to assert that an element is there, `queryBy*` to assert that it is not.
+
+**Why:** `getBy*` throws with a clear message when the element is missing, so a presence check fails at the right line. `queryBy*` returns `null` instead of throwing, which is the only way to assert absence.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the order but no error', () => {
+  render(<OrderForm />);
+  expect(screen.queryByText('Order 1')).toBeInTheDocument();
+  expect(screen.getByRole('alert')).not.toBeInTheDocument();
+});
+```
+
+Good:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the order but no error', () => {
+  render(<OrderForm />);
+  expect(screen.getByText('Order 1')).toBeInTheDocument();
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+```
+
+#### `testing-library/prefer-query-by-disappearance`
+
+`waitForElementToBeRemoved` gets a `queryBy*` callback.
+
+**Why:** `waitForElementToBeRemoved` waits until the callback returns `null`. A `getBy*` callback throws as soon as the element is gone instead, so the wait fails at the very moment it should succeed.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render, screen, waitForElementToBeRemoved } from '@testing-library/react';
+import { test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('hides the spinner once loaded', async () => {
+  render(<OrderForm />);
+  await waitForElementToBeRemoved(() => screen.getByText('Loading'));
+});
+```
+
+Good:
+
+```tsx
+import { render, screen, waitForElementToBeRemoved } from '@testing-library/react';
+import { test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('hides the spinner once loaded', async () => {
+  render(<OrderForm />);
+  await waitForElementToBeRemoved(() => screen.queryByText('Loading'));
+});
+```
+
+#### `testing-library/prefer-screen-queries`
+
+Queries go through `screen`, not through the result of `render`.
+
+**Why:** `screen` always queries the whole document, so tests read the same everywhere and nobody has to keep the destructured queries in sync with what `render` returns.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the order', () => {
+  const { getByText } = render(<OrderForm />);
+  expect(getByText('Order 1')).toBeInTheDocument();
+});
+```
+
+Good:
+
+```tsx
+import { render, screen } from '@testing-library/react';
+import { expect, test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('shows the order', () => {
+  render(<OrderForm />);
+  expect(screen.getByText('Order 1')).toBeInTheDocument();
+});
+```
+
+#### `testing-library/render-result-naming-convention`
+
+The result of `render` is destructured, or named `view` or `utils`.
+
+**Why:** Names such as `wrapper` or `component` come from Enzyme and suggest a component instance that Testing Library does not give you.
+
+Only in `**/*.test.tsx`.
+
+Bad:
+
+```tsx
+import { render } from '@testing-library/react';
+import { test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('unmounts cleanly', () => {
+  const wrapper = render(<OrderForm />);
+  wrapper.unmount();
+});
+```
+
+Good:
+
+```tsx
+import { render } from '@testing-library/react';
+import { test } from 'vitest';
+import { OrderForm } from './order-form';
+
+test('unmounts cleanly', () => {
+  const { unmount } = render(<OrderForm />);
+  unmount();
+});
+```
+
+### Turned off
+
+#### `testing-library/no-manual-cleanup`
+
+Off, although the plugin's `flat/react` config turns it on.
+
+**Why:** It assumes Testing Library cleans up after each test by itself, which is only true when the test runner exposes `afterEach` as a global (Vitest with `globals: true`). Setups that run Vitest without globals call `cleanup()` themselves, and some tests call it to unmount before they reset other state, such as mocks or a store.
 
 ## Tailwind rules
 

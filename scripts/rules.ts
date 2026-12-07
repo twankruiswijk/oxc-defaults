@@ -6,12 +6,15 @@ export interface Preset {
   file: string;
   title: string;
   intro: string;
+  on?: readonly Preset[];
 }
+
+export type JsPlugin = string | { name: string; specifier: string };
 
 export interface LintConfig {
   plugins: string[];
   categories: unknown;
-  jsPlugins: string[];
+  jsPlugins: JsPlugin[];
   settings: object;
   rules: Map<string, unknown>;
   overrides: unknown[];
@@ -26,6 +29,8 @@ export interface RuleDoc {
   rule: string;
   preset: Preset;
   off: boolean;
+  setting: unknown;
+  files: string[] | undefined;
   group: string;
   summary: string;
   why: string;
@@ -46,14 +51,24 @@ export const BASE: Preset = {
   intro: '`base.json`, for every TypeScript project.',
 };
 
+const REACT: Preset = {
+  name: 'react',
+  file: 'react.json',
+  title: 'React rules',
+  intro:
+    '`react.json`, on top of `base.json` in React projects. It also turns on the `correctness`, `suspicious` and `perf` rules of the `react` and `jsx-a11y` plugins.',
+};
+
 export const PRESETS: readonly Preset[] = [
   BASE,
+  REACT,
   {
-    name: 'react',
-    file: 'react.json',
-    title: 'React rules',
+    name: 'testing-library',
+    on: [REACT],
+    file: 'testing-library.json',
+    title: 'Testing Library rules',
     intro:
-      '`react.json`, on top of `base.json` in React projects. It also turns on the `correctness`, `suspicious` and `perf` rules of the `react` and `jsx-a11y` plugins.',
+      '`testing-library.json`, an opt-in layer on top of `base.json` and `react.json` for projects with React Testing Library tests. The rules come from `eslint-plugin-testing-library` and only run in `**/*.test.tsx` files.',
   },
   {
     name: 'tailwind',
@@ -78,8 +93,8 @@ export function readPreset(preset: Preset): LintConfig {
   }
 
   const jsPlugins = 'jsPlugins' in parsed ? parsed.jsPlugins : [];
-  if (!isStringList(parsed.plugins) || !isStringList(jsPlugins)) {
-    throw new Error(`${preset.file} "plugins" and "jsPlugins" need to be lists of names`);
+  if (!isStringList(parsed.plugins) || !isJsPluginList(jsPlugins)) {
+    throw new Error(`${preset.file} "plugins" needs to be a list of names and "jsPlugins" a list of names or { name, specifier }`);
   }
 
   const overrides = 'overrides' in parsed && Array.isArray(parsed.overrides) ? parsed.overrides : [];
@@ -88,7 +103,7 @@ export function readPreset(preset: Preset): LintConfig {
   return {
     plugins: parsed.plugins,
     categories: 'categories' in parsed ? parsed.categories : undefined,
-    jsPlugins: jsPlugins.map((plugin) => (plugin.startsWith('.') ? resolve(REPO_ROOT, plugin) : plugin)),
+    jsPlugins: jsPlugins.map((plugin) => resolvedPlugin(plugin)),
     settings,
     rules: new Map(Object.entries(parsed.rules)),
     overrides,
@@ -101,16 +116,19 @@ export function layeredConfig(preset: Preset): LintConfig {
     return base;
   }
 
-  const layer = readPreset(preset);
+  let merged = base;
+  for (const layer of [...(preset.on ?? []), preset].map((next) => readPreset(next))) {
+    merged = {
+      plugins: [...new Set([...merged.plugins, ...layer.plugins])],
+      categories: layer.categories ?? merged.categories,
+      jsPlugins: uniquePlugins([...merged.jsPlugins, ...layer.jsPlugins]),
+      settings: { ...merged.settings, ...layer.settings },
+      rules: new Map([...merged.rules, ...layer.rules]),
+      overrides: [...merged.overrides, ...layer.overrides],
+    };
+  }
 
-  return {
-    plugins: [...new Set([...base.plugins, ...layer.plugins])],
-    categories: layer.categories ?? base.categories,
-    jsPlugins: [...new Set([...base.jsPlugins, ...layer.jsPlugins])],
-    settings: { ...base.settings, ...layer.settings },
-    rules: new Map([...base.rules, ...layer.rules]),
-    overrides: [...base.overrides, ...layer.overrides],
-  };
+  return merged;
 }
 
 export function readRuleDocs(): RuleDoc[] {
@@ -118,14 +136,42 @@ export function readRuleDocs(): RuleDoc[] {
   const seen = new Map<string, Preset>();
 
   for (const preset of PRESETS) {
-    for (const [rule, setting] of readPreset(preset).rules) {
+    const config = readPreset(preset);
+    for (const [rule, setting] of config.rules) {
       const earlier = seen.get(rule);
       if (earlier !== undefined) {
         throw new Error(`${rule} is set in both ${earlier.file} and ${preset.file}`);
       }
 
       seen.set(rule, preset);
-      docs.push(readRuleDoc(rule, preset, setting === 'off'));
+      docs.push(readRuleDoc(rule, preset, setting, undefined));
+    }
+
+    docs.push(...overrideRuleDocs(config, preset, seen));
+  }
+
+  return docs;
+}
+
+function overrideRuleDocs(config: LintConfig, preset: Preset, seen: Map<string, Preset>): RuleDoc[] {
+  const docs: RuleDoc[] = [];
+
+  for (const override of config.overrides) {
+    if (!isOverrideShape(override)) {
+      throw new Error(`${preset.file} has an override that needs "files" as a list of globs and "rules", if set, as an object`);
+    }
+
+    for (const [rule, setting] of Object.entries(override.rules ?? {})) {
+      const earlier = seen.get(rule);
+      if (earlier === preset) {
+        continue;
+      }
+      if (earlier !== undefined) {
+        throw new Error(`${rule} is set in both ${earlier.file} and ${preset.file}`);
+      }
+
+      seen.set(rule, preset);
+      docs.push(readRuleDoc(rule, preset, setting, override.files));
     }
   }
 
@@ -168,7 +214,8 @@ interface RuleNotes {
   checkOptions?: object;
 }
 
-function readRuleDoc(rule: string, preset: Preset, off: boolean): RuleDoc {
+function readRuleDoc(rule: string, preset: Preset, setting: unknown, files: string[] | undefined): RuleDoc {
+  const off = setting === 'off';
   const folder = join(RULES_DIR, rule);
   const notesPath = join(folder, 'rule.json');
   if (!existsSync(notesPath)) {
@@ -184,6 +231,8 @@ function readRuleDoc(rule: string, preset: Preset, off: boolean): RuleDoc {
     rule,
     preset,
     off,
+    setting,
+    files,
     group: notes.group,
     summary: notes.summary,
     why: notes.why,
@@ -251,6 +300,9 @@ function groupedInOrder(docs: readonly RuleDoc[]): Map<string, RuleDoc[]> {
 
 function renderRule(doc: RuleDoc): string {
   const lines = [`#### \`${doc.rule}\``, '', doc.summary, '', `**Why:** ${doc.why}`];
+  if (doc.files !== undefined && !doc.off) {
+    lines.push('', `Only in ${doc.files.map((glob) => `\`${glob}\``).join(', ')}.`);
+  }
   if (doc.note !== undefined) {
     lines.push('', doc.note);
   }
@@ -288,6 +340,43 @@ function isLintConfigShape(value: unknown): value is { plugins: unknown; rules: 
 
 function isStringList(value: unknown): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
+}
+
+function isJsPluginList(value: unknown): value is JsPlugin[] {
+  return Array.isArray(value) && value.every((item) => typeof item === 'string' || isNamedPlugin(item));
+}
+
+function isNamedPlugin(value: unknown): value is { name: string; specifier: string } {
+  if (typeof value !== 'object' || value === null || !('name' in value) || !('specifier' in value)) {
+    return false;
+  }
+
+  return typeof value.name === 'string' && typeof value.specifier === 'string';
+}
+
+function resolvedPlugin(plugin: JsPlugin): JsPlugin {
+  if (typeof plugin === 'string') {
+    return plugin.startsWith('.') ? resolve(REPO_ROOT, plugin) : plugin;
+  }
+
+  return plugin.specifier.startsWith('.') ? { ...plugin, specifier: resolve(REPO_ROOT, plugin.specifier) } : plugin;
+}
+
+function isOverrideShape(value: unknown): value is { files: string[]; rules?: object } {
+  if (typeof value !== 'object' || value === null || !('files' in value)) {
+    return false;
+  }
+  if (!('rules' in value)) {
+    return isStringList(value.files);
+  }
+
+  return isStringList(value.files) && typeof value.rules === 'object' && value.rules !== null;
+}
+
+function uniquePlugins(plugins: readonly JsPlugin[]): JsPlugin[] {
+  const byKey = new Map(plugins.map((plugin) => [typeof plugin === 'string' ? plugin : `${plugin.name}=${plugin.specifier}`, plugin]));
+
+  return [...byKey.values()];
 }
 
 function isRuleNotes(value: unknown): value is RuleNotes {

@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "Every `waitFor` and `waitForElementToBeRemoved` call is awaited.",
+  "why": "Without `await` the test ends before the wait does, so a failing assertion inside it is never reported, or is reported against the next test."
+}

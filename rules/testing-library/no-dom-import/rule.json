@@ -1,0 +1,6 @@
+{
+  "group": "Testing Library",
+  "summary": "Tests import from `@testing-library/react`, never from `@testing-library/dom`.",
+  "why": "The React package re-exports everything from the DOM package and wraps events and waits in `act`. Importing from the DOM package skips that wrapping and gives `act` warnings and flaky state updates.",
+  "note": "Options: `'react'`, so the message names `@testing-library/react` as the package to use."
+}

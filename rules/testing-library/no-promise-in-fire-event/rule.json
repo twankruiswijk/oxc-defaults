@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "`fireEvent` gets an element, never a promise such as an unawaited `findBy*`.",
+  "why": "`fireEvent` does not wait for a promise. It throws, or fires on nothing, while the element is still loading."
+}

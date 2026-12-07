@@ -1,0 +1,5 @@
+{
+  "group": "Turned off",
+  "summary": "Off, although the plugin's `flat/react` config turns it on.",
+  "why": "It assumes Testing Library cleans up after each test by itself, which is only true when the test runner exposes `afterEach` as a global (Vitest with `globals: true`). Setups that run Vitest without globals call `cleanup()` themselves, and some tests call it to unmount before they reset other state, such as mocks or a store."
+}

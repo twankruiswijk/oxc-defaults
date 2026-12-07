@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "Every `findBy*` and `findAllBy*` query is awaited.",
+  "why": "`findBy*` returns a promise. Without `await` the assertion runs on the promise, which always exists, so the test passes whether the element shows up or not."
+}

@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "No snapshot assertions inside `waitFor`.",
+  "why": "A snapshot that does not match yet is written as a new snapshot or fails at once, so retrying it in `waitFor` never waits for the right state. Wait for the state first, then take the snapshot."
+}

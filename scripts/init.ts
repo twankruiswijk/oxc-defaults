@@ -12,6 +12,7 @@ interface Options {
   version: string;
   from: string | undefined;
   react: boolean;
+  testingLibrary: boolean;
   strict: boolean;
   tailwind: string | undefined;
   recipes: string[];
@@ -89,6 +90,7 @@ const options = readOptions();
 const presets = [
   'base.json',
   ...(options.react ? ['react.json'] : []),
+  ...(options.testingLibrary ? ['testing-library.json'] : []),
   ...(options.tailwind === undefined ? [] : ['tailwind.json']),
   ...(options.strict ? ['strict.json'] : []),
 ];
@@ -106,6 +108,7 @@ function readOptions(): Options {
       version: { type: 'string' },
       from: { type: 'string' },
       react: { type: 'boolean', default: false },
+      'testing-library': { type: 'boolean', default: false },
       strict: { type: 'boolean', default: false },
       tailwind: { type: 'string' },
       recipe: { type: 'string', multiple: true, default: [] },
@@ -127,11 +130,15 @@ function readOptions(): Options {
     version: values.version ?? 'local',
     from: values.from,
     react: values.react,
+    testingLibrary: values['testing-library'],
     strict: values.strict,
     tailwind: values.tailwind,
     recipes: values.recipe,
     force: values.force,
   };
+  if (chosen.testingLibrary && !chosen.react) {
+    fail('--testing-library needs --react.');
+  }
   checkRecipes(chosen);
 
   return chosen;
@@ -221,12 +228,18 @@ function writeConfig(path: string, config: object): void {
 }
 
 function printNextSteps(): void {
-  const packages = ['oxlint', 'oxlint-tsgolint', 'oxfmt', ...(options.tailwind === undefined ? [] : ['oxlint-tailwindcss'])];
+  const packages = [
+    'oxlint',
+    'oxlint-tsgolint',
+    'oxfmt',
+    ...(options.testingLibrary ? ['eslint-plugin-testing-library'] : []),
+    ...(options.tailwind === undefined ? [] : ['oxlint-tailwindcss']),
+  ];
 
   console.log(`
 Next:
-  pnpm add -D ${packages.join(' ')}
-
+  pnpm add -D -E ${packages.join(' ')}
+${options.testingLibrary ? '\neslint-plugin-testing-library needs eslint as a peer. pnpm and npm install it for you; with Yarn or auto-install-peers=false, add eslint to that command.\n' : ''}
 and add these scripts to package.json, with your source folder in place of src:
   "lint": "oxlint --type-aware --deny-warnings src",
   "fmt": "oxfmt src",
@@ -237,7 +250,7 @@ function usage(): string {
   const recipes = [...RECIPES].map(([name, recipe]) => `  ${name.padEnd(20)} ${recipe.description}`);
 
   return [
-    'Usage: node init.ts --version <tag> [--react] [--strict] [--tailwind <stylesheet>] [--recipe <name>]... [--force]',
+    'Usage: node init.ts --version <tag> [--react] [--testing-library] [--strict] [--tailwind <stylesheet>] [--recipe <name>]... [--force]',
     '',
     'Downloads the presets into oxc/ and writes .oxlintrc.json and .oxfmtrc.json.',
     'Existing root configs are kept unless you pass --force; oxc/ is always replaced.',
