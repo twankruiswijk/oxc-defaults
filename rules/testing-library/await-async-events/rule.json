@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "Every `userEvent` call is awaited.",
+  "why": "`userEvent` methods return promises in v14. Without `await` the test moves on before the click or the typing has happened, and asserts on the old screen."
+}

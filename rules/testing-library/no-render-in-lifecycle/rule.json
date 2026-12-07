@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "No `render` in `beforeEach`, `beforeAll` or other setup hooks.",
+  "why": "A render in a hook hides what each test starts from and makes it hard to render with other props in one test. Render in the test itself, or call a named setup function from it."
+}

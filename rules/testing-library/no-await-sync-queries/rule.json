@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "`getBy*` and `queryBy*` queries are not awaited.",
+  "why": "They return right away. An `await` in front of one hides that the element must already be there; when it may still appear, use `findBy*`."
+}

@@ -1,3 +1,4 @@
 {
-  "src/broken.tsx": ["jsx-a11y/alt-text", "paragraphs/guards", "react/rules-of-hooks", "typescript/no-explicit-any"]
+  "src/broken.tsx": ["jsx-a11y/alt-text", "paragraphs/guards", "react/rules-of-hooks", "typescript/no-explicit-any"],
+  "src/order-list-container.test.tsx": ["testing-library/no-container"]
 }

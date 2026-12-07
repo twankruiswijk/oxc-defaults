@@ -1,0 +1,6 @@
+{
+  "group": "Testing Library",
+  "summary": "`fireEvent` calls are not awaited.",
+  "why": "`fireEvent` is synchronous. An `await` in front of it suggests the test waits for something, while it waits for nothing; use `await screen.findBy*` or `waitFor` for what comes after.",
+  "note": "Options: `eventModules: ['fire-event']`, as in the plugin's React config. `userEvent` is async and is covered by `await-async-events`."
+}

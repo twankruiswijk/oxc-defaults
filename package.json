@@ -17,6 +17,7 @@
     "@oxlint/plugins": "^1.92.0",
     "@types/node": "^26.6.6",
     "@types/react": "^19.3.0",
+    "eslint-plugin-testing-library": "7.16.3",
     "oxfmt": "^0.76.0",
     "oxlint": "^1.91.0",
     "oxlint-tailwindcss": "^1.17.2",

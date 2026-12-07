@@ -221,7 +221,13 @@ function writeConfig(path: string, config: object): void {
 }
 
 function printNextSteps(): void {
-  const packages = ['oxlint', 'oxlint-tsgolint', 'oxfmt', ...(options.tailwind === undefined ? [] : ['oxlint-tailwindcss'])];
+  const packages = [
+    'oxlint',
+    'oxlint-tsgolint',
+    'oxfmt',
+    ...(options.react ? ['eslint-plugin-testing-library'] : []),
+    ...(options.tailwind === undefined ? [] : ['oxlint-tailwindcss']),
+  ];
 
   console.log(`
 Next:

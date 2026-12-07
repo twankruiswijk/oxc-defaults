@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "A `waitFor` callback has no side effects such as `fireEvent` or `render`.",
+  "why": "`waitFor` may run the callback many times, so a click inside it can fire many times. Do the action first, then wait for its result."
+}

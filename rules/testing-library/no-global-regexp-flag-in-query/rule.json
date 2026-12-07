@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "Regular expressions passed to a query have no `g` flag.",
+  "why": "A `g` regex remembers where its last match ended, so the same query matches on the first call and misses on the next."
+}

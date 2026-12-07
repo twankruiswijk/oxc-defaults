@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "`getBy*` to assert that an element is there, `queryBy*` to assert that it is not.",
+  "why": "`getBy*` throws with a clear message when the element is missing, so a presence check fails at the right line. `queryBy*` returns `null` instead of throwing, which is the only way to assert absence."
+}

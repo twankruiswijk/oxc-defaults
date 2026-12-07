@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "A `waitFor` callback asserts on each value once.",
+  "why": "`waitFor` retries the whole callback until it stops throwing, so a second assertion on the same value only adds to the time a failure takes to report. Wait for one, then assert the rest after the wait. The rule flags repeated `expect` calls on the same value only."
+}

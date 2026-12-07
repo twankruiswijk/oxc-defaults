@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "No DOM queries on the `container` that `render` returns.",
+  "why": "`container.querySelector` finds elements by markup and class names, which change with every refactor and say nothing about what a user sees. `screen` queries find them by role, label and text."
+}

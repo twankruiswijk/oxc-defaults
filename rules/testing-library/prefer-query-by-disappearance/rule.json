@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "`waitForElementToBeRemoved` gets a `queryBy*` callback.",
+  "why": "`waitForElementToBeRemoved` waits until the callback returns `null`. A `getBy*` callback throws as soon as the element is gone instead, so the wait fails at the very moment it should succeed."
+}

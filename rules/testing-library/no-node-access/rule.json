@@ -1,0 +1,5 @@
+{
+  "group": "Testing Library",
+  "summary": "No DOM traversal such as `.firstChild`, `.parentElement` or `.children` on queried elements.",
+  "why": "Walking the tree ties the test to the markup. `within` and role queries find the same elements the way a user would, and keep working when a wrapper `div` is added."
+}

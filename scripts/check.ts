@@ -85,21 +85,24 @@ function unconfiguredRuleFolders(configuredRules: ReadonlySet<string>): string[]
 }
 
 function exampleProblems(doc: RuleDoc, lintConfig: LintConfig): string[] {
-  const ruleSetting = checkedSetting(lintConfig.rules.get(doc.rule), doc.checkOptions);
+  const ruleSetting = checkedSetting(doc.setting, doc.checkOptions);
+  const scopedRule = doc.files === undefined ? [] : [{ files: doc.files, rules: { [doc.rule]: ruleSetting } }];
+  const topLevelRule = doc.files === undefined ? { [doc.rule]: ruleSetting } : {};
   const onlyThisRule = {
     plugins: lintConfig.plugins,
     jsPlugins: lintConfig.jsPlugins,
     categories: { correctness: 'off' },
     settings: { ...lintConfig.settings, ...EXAMPLE_SETTINGS },
-    rules: { [doc.rule]: ruleSetting },
+    rules: topLevelRule,
+    overrides: scopedRule,
   };
   const everyRule = {
     plugins: lintConfig.plugins,
     jsPlugins: lintConfig.jsPlugins,
     settings: { ...lintConfig.settings, ...EXAMPLE_SETTINGS },
     categories: lintConfig.categories,
-    rules: { ...Object.fromEntries(lintConfig.rules), [doc.rule]: ruleSetting },
-    overrides: lintConfig.overrides,
+    rules: { ...Object.fromEntries(lintConfig.rules), ...topLevelRule },
+    overrides: [...lintConfig.overrides, ...scopedRule],
   };
   const problemsFound: string[] = [];
 
